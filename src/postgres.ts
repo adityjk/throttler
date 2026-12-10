@@ -58,4 +58,16 @@ export class PostgresStore implements Store {
   async reset(key: string): Promise<void> {
     await this.sql`delete from rate_limit_hits where key = ${key}`;
   }
+
+  /**
+   * Deletes hits older than the longest window in use, for every key at once.
+   * Expired rows are only removed opportunistically on the next call for that
+   * key, so keys that stop being called would otherwise sit there forever.
+   * Run this from a cron: `await store.purgeOlderThan(60_000)`.
+   */
+  async purgeOlderThan(maxWindowMs: number, nowMs: number = Date.now()): Promise<number> {
+    const cutoff = nowMs - maxWindowMs;
+    const deleted = await this.sql`delete from rate_limit_hits where ts <= ${cutoff} returning 1`;
+    return deleted.length;
+  }
 }

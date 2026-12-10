@@ -70,7 +70,7 @@ The clock is injected everywhere, so a 60-second window is tested in millisecond
 
 ## Known limits
 
-- **No cleanup job.** Expired rows are deleted for a key when that key is used again; keys that stop being called leave rows behind. A cron `delete from rate_limit_hits where ts <= now - max_window` is the missing piece.
+- **Cleanup is a cron, not a background thread.** Expired rows are removed for a key when that key is used again, and `store.purgeOlderThan(maxWindowMs)` sweeps everything else — call it from cron (`delete from rate_limit_hits where ts <= now - max_window`). Nothing calls it for you.
 - **Advisory locks serialise per key.** That is correct, and it is also the throughput ceiling for a hot key: every hit for one key queues behind the previous one.
 - **No Redis backend.** Postgres was the point — one less service to run — but a Redis store with `ZADD`/`ZREMRANGEBYSCORE` would be faster.
 - **No HTTP middleware yet.** The library returns a decision; wiring it into Express/Next is the caller's job.

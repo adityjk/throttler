@@ -50,6 +50,28 @@ suite("PostgresStore", () => {
     await other.reset(key);
   });
 
+  it("purges expired hits for keys nobody calls any more", async () => {
+    const stale = `stale:${randomUUID()}`;
+    const fresh = `fresh:${randomUUID()}`;
+    const now = 5_000_000;
+
+    const staleLimiter = createLimiter(stores, { limit: 3, windowMs: 1_000, now: () => now - 60_000 });
+    await staleLimiter.check(stale);
+
+    const freshLimiter = createLimiter(stores, { limit: 3, windowMs: 1_000, now: () => now });
+    await freshLimiter.check(fresh);
+
+    const removed = await stores.purgeOlderThan(1_000, now);
+    expect(removed).toBeGreaterThanOrEqual(1);
+
+    const staleRows = await sql`select count(*)::int as count from rate_limit_hits where key = ${stale}`;
+    const freshRows = await sql`select count(*)::int as count from rate_limit_hits where key = ${fresh}`;
+    expect(staleRows[0]!.count).toBe(0);
+    expect(freshRows[0]!.count).toBe(1);
+
+    await stores.reset(fresh);
+  });
+
   it("drops hits that fall out of the window", async () => {
     const key = `slide:${randomUUID()}`;
     let now = 2_000_000;
